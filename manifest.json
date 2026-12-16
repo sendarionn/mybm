@@ -7,7 +7,7 @@
   "omnibox": {
     "keyword": "b"
   },
-  "permissions": ["bookmarks", "storage", "userScripts"],
+  "permissions": ["bookmarks", "favicon", "storage", "userScripts"],
   "host_permissions": ["<all_urls>"],
   "action": {
     "default_title": "mybm",

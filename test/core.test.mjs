@@ -22,6 +22,7 @@ import {
   isImeKeyEvent,
   isBookmarkletUrl,
   bookmarkletSource,
+  faviconUrl,
   buildMatchContext,
   buildLinkSuggestions,
   findMatchingDescriptionLine,
@@ -619,4 +620,12 @@ test("javascript URLをブックマークレットとして判定してコード
   assert.equal(isBookmarkletUrl(" JAVASCRIPT:alert(1)"), true);
   assert.equal(isBookmarkletUrl("https://example.com"), false);
   assert.equal(bookmarkletSource("javascript:void%200"), "void 0");
+});
+
+test("クエリを含むURLもファビコン取得用URLへ正しく埋め込む", () => {
+  const pageUrl = "https://example.com/search?q=a&size=1#top";
+  const url = new URL(faviconUrl("chrome-extension://abc/", pageUrl));
+  assert.equal(url.href.startsWith("chrome-extension://abc/_favicon/?"), true);
+  assert.equal(url.searchParams.get("pageUrl"), pageUrl);
+  assert.equal(url.searchParams.get("size"), "32");
 });

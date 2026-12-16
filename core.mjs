@@ -9,6 +9,13 @@ export function isBookmarkletUrl(url = "") {
   return BOOKMARKLET_PATTERN.test(url);
 }
 
+export function faviconUrl(extensionBaseUrl, pageUrl) {
+  const url = new URL("_favicon/", extensionBaseUrl);
+  url.searchParams.set("pageUrl", pageUrl);
+  url.searchParams.set("size", "32");
+  return url.href;
+}
+
 export function bookmarkletSource(url = "") {
   const source = url.replace(BOOKMARKLET_PATTERN, "");
   try {

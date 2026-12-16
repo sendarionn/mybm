@@ -4,6 +4,7 @@ import {
   buildLinksForTarget,
   buildLinkSuggestions,
   bookmarkletSource,
+  faviconUrl,
   isBookmarkletUrl,
   parseDescriptionLines,
   mergeRenamedLinksIntoEditedDescription,
@@ -111,6 +112,16 @@ function createIconButton(icon, label, onClick) {
   return button;
 }
 
+function prependFavicon(identity, bookmark) {
+  const favicon = document.createElement("img");
+  favicon.className = "result-favicon";
+  favicon.alt = "";
+  favicon.loading = "lazy";
+  favicon.src = faviconUrl(chrome.runtime.getURL("/"), bookmark.url);
+  identity.classList.add("with-favicon");
+  identity.prepend(favicon);
+}
+
 async function openBookmarkUrl(bookmark) {
   if (!isBookmarkletUrl(bookmark.url)) {
     await chrome.tabs.create({ url: bookmark.url });
@@ -161,6 +172,7 @@ function renderResults() {
       title.textContent = bookmark.title;
       url.textContent = bookmark.type === "folder" ? `フォルダ｜${bookmark.folder}` : displayUrl(bookmark.url);
       identity.append(title, url);
+      if (bookmark.type === "bookmark") prependFavicon(identity, bookmark);
       identity.addEventListener("click", () => {
         navigationStack = [];
         openNode(bookmark, false);
@@ -371,6 +383,7 @@ function renderFolderContents() {
     title.textContent = node.title;
     path.textContent = `${node.type === "folder" ? "フォルダ" : "ブックマーク"}｜${node.folder}`;
     identity.append(title, path);
+    if (node.type === "bookmark") prependFavicon(identity, node);
     identity.addEventListener("click", () => navigateTo({ type: node.type, node }));
     if (node.type === "bookmark") {
       actions.append(createIconButton("open", isBookmarkletUrl(node.url)
