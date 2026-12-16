@@ -139,7 +139,6 @@ function displayUrl(url) {
 
 const icons = {
   edit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17.25V20h2.75L17.81 8.94l-2.75-2.75L4 17.25Zm15.71-10.42a1 1 0 0 0 0-1.42l-1.12-1.12a1 1 0 0 0-1.42 0l-1.23 1.23 2.75 2.75 1.02-1.44Z"/></svg>',
-  open: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7Zm5 16H5V5h6V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6h-2v6Z"/></svg>',
   folder: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H2v16h20V6H12l-2-2Zm10 14H4V8h16v10Z"/></svg>'
 };
 
@@ -186,6 +185,14 @@ async function openBookmarkUrl(bookmark) {
   recordOpened(bookmark);
 }
 
+async function openFromPanel(bookmark, statusElement) {
+  try {
+    await openBookmarkUrl(bookmark);
+  } catch (error) {
+    statusElement.textContent = `${isBookmarkletUrl(bookmark.url) ? "実行できませんでした" : "開けませんでした"}: ${error.message}`;
+  }
+}
+
 function renderResults() {
   const generation = ++resultRenderGeneration;
   const query = elements.search.value;
@@ -220,18 +227,17 @@ function renderResults() {
       identity.append(title, url);
       if (bookmark.type === "bookmark") prependFavicon(identity, bookmark);
       identity.addEventListener("click", () => {
+        if (bookmark.type === "bookmark") {
+          openFromPanel(bookmark, elements.status);
+          return;
+        }
         navigationStack = [];
         openNode(bookmark, false);
       });
       if (bookmark.type === "bookmark") {
-        actions.append(createIconButton("open", isBookmarkletUrl(bookmark.url)
-          ? `${bookmark.title}を現在のタブで実行`
-          : `${bookmark.title}を新しいタブで開く`, async () => {
-          try {
-            await openBookmarkUrl(bookmark);
-          } catch (error) {
-            elements.status.textContent = `実行できませんでした: ${error.message}`;
-          }
+        actions.append(createIconButton("edit", `${bookmark.title}のメモを編集`, () => {
+          navigationStack = [];
+          openNode(bookmark, true);
         }));
       }
       row.append(identity);
@@ -438,16 +444,13 @@ function renderFolderContents() {
     path.textContent = `${node.type === "folder" ? "フォルダ" : "ブックマーク"}｜${node.folder}`;
     identity.append(title, path);
     if (node.type === "bookmark") prependFavicon(identity, node);
-    identity.addEventListener("click", () => navigateTo({ type: node.type, node }));
+    identity.addEventListener("click", () => {
+      if (node.type === "bookmark") openFromPanel(node, elements.folderStatus);
+      else navigateTo({ type: node.type, node });
+    });
     if (node.type === "bookmark") {
-      actions.append(createIconButton("open", isBookmarkletUrl(node.url)
-        ? `${node.title}を現在のタブで実行`
-        : `${node.title}を新しいタブで開く`, async () => {
-        try {
-          await openBookmarkUrl(node);
-        } catch (error) {
-          elements.folderStatus.textContent = `実行できませんでした: ${error.message}`;
-        }
+      actions.append(createIconButton("edit", `${node.title}のメモを編集`, () => {
+        navigateTo({ type: node.type, node }, true);
       }));
     }
     row.append(identity);
@@ -519,12 +522,12 @@ function openVirtual(target) {
   renderLinks();
 }
 
-function showTarget(target) {
-  if (target.type === "bookmark" || target.type === "folder") openNode(target.node, false);
+function showTarget(target, edit = false) {
+  if (target.type === "bookmark" || target.type === "folder") openNode(target.node, edit);
   else openVirtual(target);
 }
 
-async function navigateTo(target) {
+async function navigateTo(target, edit = false) {
   await flushSave();
   if (selectedTarget) {
     navigationStack.push({
@@ -533,7 +536,7 @@ async function navigateTo(target) {
       linksQuery: elements.linksSearch.value
     });
   }
-  showTarget(target);
+  showTarget(target, edit);
 }
 
 async function followLink(title) {

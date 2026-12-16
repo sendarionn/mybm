@@ -150,9 +150,8 @@ textarea:focus {
 .result-row {
   display: flex;
   align-items: center;
-  gap: 8px;
   width: 100%;
-  padding: 8px 6px 8px 10px;
+  padding-right: 6px;
   border-radius: 7px;
 }
 
@@ -162,7 +161,7 @@ textarea:focus {
   display: block;
   min-width: 0;
   flex: 1;
-  padding: 0;
+  padding: 8px 8px 8px 10px;
   border: 0;
   background: transparent;
   color: inherit;
@@ -170,18 +169,18 @@ textarea:focus {
   text-align: left;
 }
 
-.result-identity-button.with-favicon { position: relative; padding-left: 26px; }
+.result-identity-button.with-favicon { position: relative; padding-left: 36px; }
 
 .result-favicon {
   position: absolute;
   top: calc(50% - 8px);
-  left: 0;
+  left: 10px;
   width: 16px;
   height: 16px;
 }
 
 .result-identity-button:hover .result-title { color: #1a73e8; }
-.result-identity-button:focus-visible { border-radius: 4px; outline: 2px solid #1a73e8; outline-offset: 2px; }
+.result-identity-button:focus-visible { border-radius: 7px; outline: 2px solid #1a73e8; outline-offset: -2px; }
 
 .result-actions { display: flex; flex: 0 0 auto; gap: 2px; }
 

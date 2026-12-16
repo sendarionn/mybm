@@ -119,7 +119,7 @@ try {
   });
   await new Promise((resolve) => setTimeout(resolve, 100));
   current = await snapshot();
-  assert.match(current, /searchbox "フォルダ内を検索"[^\n]*focused/);
+  assert.match(current, /searchbox "フォルダ内の項目を検索"[^\n]*focused/);
   assert.match(current, /child folder/);
   assert.match(current, /test bookmark/);
   const folderPreviewHeight = returnedJson(await call("evaluate_script", {
@@ -188,17 +188,7 @@ try {
   current = await snapshot();
   await call("click", {
     pageId: popupPageId,
-    uid: uidFor(current, /button "test bookmarkの説明を編集"/)
-  });
-  await new Promise((resolve) => setTimeout(resolve, 100));
-  const bookmarkPreviewHeight = returnedJson(await call("evaluate_script", {
-    pageId: popupPageId,
-    function: `() => ({ height: document.querySelector("#description-preview").getBoundingClientRect().height })`,
-    waitForStableDom: false
-  })).height;
-  await call("evaluate_script", {
-    pageId: popupPageId,
-    function: `() => document.querySelector("#description-preview").click()`
+    uid: uidFor(current, /button "test bookmarkのメモを編集"/)
   });
   await new Promise((resolve) => setTimeout(resolve, 100));
   current = await snapshot();
@@ -207,9 +197,8 @@ try {
     function: `() => ({ height: document.querySelector("#description-editor .cm-editor").getBoundingClientRect().height })`,
     waitForStableDom: false
   })).height;
-  assert.equal(Math.abs(folderPreviewHeight - bookmarkPreviewHeight) < 1, true);
   assert.equal(Math.abs(folderEditorHeight - bookmarkEditorHeight) < 1, true);
-  assert.equal(bookmarkPreviewHeight < 50, true);
+  assert.equal(folderPreviewHeight < 50, true);
   const bookmarkEditorMetrics = () => call("evaluate_script", {
     pageId: popupPageId,
     function: `() => {
@@ -258,7 +247,7 @@ try {
 
   await call("click", { pageId: popupPageId, uid: uidFor(await snapshot(), /button "一覧へ戻る"/) });
   current = await snapshot();
-  assert.match(current, /searchbox "フォルダ内を検索"/);
+  assert.match(current, /searchbox "フォルダ内の項目を検索"/);
   await call("click", { pageId: popupPageId, uid: uidFor(current, /button "一覧へ戻る"/) });
   current = await snapshot();
   assert.match(current, /searchbox "ブックマークを検索"[^\n]*value="mybm Chrome smoke"/);
