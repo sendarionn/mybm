@@ -39,13 +39,20 @@
           </div>
         </div>
         <section id="folder-contents" class="folder-contents" hidden aria-labelledby="folder-contents-heading">
-          <h2 id="folder-contents-heading">フォルダ内</h2>
-          <input id="folder-search" type="search" autocomplete="off" aria-label="フォルダ内を検索">
+          <h2 id="folder-contents-heading">Links</h2>
+          <search class="detail-search" aria-label="フォルダ内Linksの絞り込み">
+            <label class="visually-hidden" for="folder-search">フォルダ内の項目を検索</label>
+            <input id="folder-search" type="search" autocomplete="off">
+          </search>
           <div id="folder-status" class="folder-status" role="status"></div>
           <ul id="folder-results" class="results"></ul>
         </section>
         <section class="links-section" aria-labelledby="links-heading">
           <h2 id="links-heading">Links</h2>
+          <search class="detail-search" aria-label="Linksの絞り込み">
+            <label class="visually-hidden" for="links-search">Linksを検索</label>
+            <input id="links-search" type="search" autocomplete="off" placeholder="Linksを検索">
+          </search>
           <div id="links" class="links" aria-live="polite"></div>
         </section>
         <p id="save-status" class="save-status" role="status"></p>

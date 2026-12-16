@@ -118,7 +118,7 @@ test("未検索時は追加日時の新しい順になる", () => {
   assert.deepEqual(searchBookmarks(bookmarks, {}, "").map(({ id }) => id), ["2", "3", "1"]);
 });
 
-test("初期一覧は内部ルートを除くフォルダを階層順に並べてから最近のブックマークを表示する", () => {
+test("初期一覧は内部ルートを除くフォルダを階層順に並べてからブックマークを追加順に表示する", () => {
   const nodes = flattenNodes([{ id: "0", title: "", children: [{
     id: "1",
     title: "ブックマーク バー",
@@ -133,8 +133,33 @@ test("初期一覧は内部ルートを除くフォルダを階層順に並べ�
   assert.deepEqual(buildInitialNodeList(nodes).map(({ id }) => id), [
     "folder-a",
     "folder-b",
-    "new",
-    "old"
+    "old",
+    "new"
+  ]);
+});
+
+test("初期一覧ではフォルダの中身をそのフォルダの直後に追加順で表示する", () => {
+  const nodes = flattenNodes([{ id: "0", title: "", children: [{
+    id: "bar",
+    title: "ブックマーク バー",
+    children: [
+      { id: "folder-a", title: "フォルダA", children: [
+        { id: "d", title: "ファイルD", url: "https://d.example", dateAdded: 300 },
+        { id: "b", title: "ファイルB", url: "https://b.example", dateAdded: 100 },
+        { id: "c", title: "ファイルC", url: "https://c.example", dateAdded: 200 }
+      ] },
+      { id: "folder-other", title: "別フォルダ", children: [] },
+      { id: "top", title: "トップのブックマーク", url: "https://top.example", dateAdded: 50 }
+    ]
+  }] }]);
+
+  assert.deepEqual(buildInitialNodeList(nodes).map(({ id }) => id), [
+    "folder-a",
+    "b",
+    "c",
+    "d",
+    "folder-other",
+    "top"
   ]);
 });
 

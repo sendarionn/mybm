@@ -524,11 +524,37 @@ export function searchBookmarks(bookmarks, metadata, rawQuery) {
 
 export function buildInitialNodeList(nodes) {
   const nodeIds = new Set(nodes.map(({ id }) => id));
-  const folders = nodes.filter(({ type, parentId }) => type === "folder" && nodeIds.has(parentId));
-  const bookmarks = nodes
-    .filter(({ type }) => type === "bookmark")
-    .sort((a, b) => b.dateAdded - a.dateAdded);
-  return [...folders, ...bookmarks];
+  const childrenByParentId = new Map();
+  for (const node of nodes) {
+    const siblings = childrenByParentId.get(node.parentId) || [];
+    siblings.push(node);
+    childrenByParentId.set(node.parentId, siblings);
+  }
+
+  const result = [];
+  const appendChildren = (parentId) => {
+    const children = childrenByParentId.get(parentId) || [];
+    const folders = children.filter(({ type }) => type === "folder");
+    const bookmarks = children
+      .filter(({ type }) => type === "bookmark")
+      .toSorted((a, b) => a.dateAdded - b.dateAdded);
+
+    for (const folder of folders) {
+      if (nodeIds.has(folder.parentId)) result.push(folder);
+      appendChildren(folder.id);
+    }
+    result.push(...bookmarks);
+  };
+
+  // Chromeの内部ルート直下にある標準フォルダは表示せず、その中身から一覧に加える。
+  for (const folder of nodes.filter(({ type, parentId }) => type === "folder" && !nodeIds.has(parentId))) {
+    appendChildren(folder.id);
+  }
+
+  result.push(...nodes
+    .filter(({ type, parentId }) => type === "bookmark" && !nodeIds.has(parentId))
+    .toSorted((a, b) => a.dateAdded - b.dateAdded));
+  return result;
 }
 
 const OMNIBOX_BOOKMARK_PREFIX = "mybm-bookmark:";

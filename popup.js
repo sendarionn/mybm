@@ -39,6 +39,7 @@ const elements = {
   folderSearch: document.querySelector("#folder-search"),
   folderStatus: document.querySelector("#folder-status"),
   folderResults: document.querySelector("#folder-results"),
+  linksSearch: document.querySelector("#links-search"),
   links: document.querySelector("#links"),
   saveStatus: document.querySelector("#save-status")
 };
@@ -135,7 +136,7 @@ function renderResults() {
   const matches = query.trim()
     ? searchNodes(nodes, metadata, query)
     : buildInitialNodeList(nodes);
-  elements.heading.textContent = query.trim() ? "検索結果" : "フォルダと最近追加したブックマーク";
+  elements.heading.textContent = query.trim() ? "検索結果" : "フォルダごとに表示（ブックマークは追加順）";
   elements.results.replaceChildren();
   elements.status.textContent = matches.length ? "" : "該当する項目がありません";
   let offset = 0;
@@ -147,39 +148,25 @@ function renderResults() {
       const bookmark = matches[offset];
       const item = document.createElement("li");
       const row = document.createElement("div");
-      const identity = document.createElement("div");
+      const identity = document.createElement("button");
       const actions = document.createElement("div");
       const title = document.createElement("span");
       const url = document.createElement("span");
       row.className = "result-row";
-      identity.className = "result-identity";
+      identity.type = "button";
+      identity.className = "result-identity-button";
       actions.className = "result-actions";
       title.className = "result-title";
       url.className = "result-url";
       title.textContent = bookmark.title;
       url.textContent = bookmark.type === "folder" ? `フォルダ｜${bookmark.folder}` : displayUrl(bookmark.url);
       identity.append(title, url);
-      if (bookmark.type === "folder") {
-        const openFolder = () => {
-          navigationStack = [];
-          openNode(bookmark, false);
-        };
-        identity.tabIndex = 0;
-        identity.setAttribute("role", "button");
-        identity.classList.add("folder-identity");
-        identity.addEventListener("click", openFolder);
-        identity.addEventListener("keydown", (event) => {
-          if (event.key === "Enter") openFolder();
-        });
-        actions.append(createIconButton("folder", `${bookmark.title}を開く`, () => {
-          openFolder();
-        }));
-      } else actions.append(
-        createIconButton("edit", `${bookmark.title}の説明を編集`, () => {
-          navigationStack = [];
-          openNode(bookmark, false);
-        }),
-        createIconButton("open", isBookmarkletUrl(bookmark.url)
+      identity.addEventListener("click", () => {
+        navigationStack = [];
+        openNode(bookmark, false);
+      });
+      if (bookmark.type === "bookmark") {
+        actions.append(createIconButton("open", isBookmarkletUrl(bookmark.url)
           ? `${bookmark.title}を現在のタブで実行`
           : `${bookmark.title}を新しいタブで開く`, async () => {
           try {
@@ -187,9 +174,10 @@ function renderResults() {
           } catch (error) {
             elements.status.textContent = `実行できませんでした: ${error.message}`;
           }
-        })
-      );
-      row.append(identity, actions);
+        }));
+      }
+      row.append(identity);
+      if (bookmark.type === "bookmark") row.append(actions);
       item.append(row);
       fragment.append(item);
     }
@@ -211,14 +199,28 @@ function renderLinks() {
     };
   }
   const links = buildLinksForTarget(nodes, previewMetadata, selectedTarget);
+  const containingFolder = selectedNode?.type === "bookmark"
+    ? nodes.find(({ id, type }) => id === selectedNode.parentId && type === "folder")
+    : null;
+  const query = elements.linksSearch.value.trim().toLocaleLowerCase();
+  const matchesQuery = (value) => !query || value.toLocaleLowerCase().includes(query);
+  const visibleLinks = links.filter(matchesQuery);
+  const visibleContainingFolder = containingFolder && matchesQuery(containingFolder.title)
+    ? containingFolder
+    : null;
+  const virtualMatches = selectedTarget.type === "virtual"
+    ? selectedTarget.matches.filter((node) => matchesQuery(
+      node.type === "folder" ? `${node.title}（フォルダ）` : displayUrl(node.url)
+    ))
+    : [];
   elements.links.replaceChildren();
-  if (!links.length) {
+  if (!visibleLinks.length && !visibleContainingFolder && !virtualMatches.length) {
     const empty = document.createElement("span");
     empty.className = "link-empty";
-    empty.textContent = "リンクなし";
+    empty.textContent = query ? "該当するリンクがありません" : "リンクなし";
     elements.links.append(empty);
   }
-  for (const link of links) {
+  for (const link of visibleLinks) {
     const chip = document.createElement("button");
     chip.type = "button";
     chip.className = "link-chip";
@@ -226,13 +228,21 @@ function renderLinks() {
     chip.addEventListener("click", () => followLink(link));
     elements.links.append(chip);
   }
+  if (visibleContainingFolder) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "link-chip";
+    chip.textContent = visibleContainingFolder.title;
+    chip.addEventListener("click", () => navigateTo({ type: "folder", node: visibleContainingFolder }));
+    elements.links.append(chip);
+  }
 
-  if (selectedTarget.type === "virtual" && selectedTarget.matches.length) {
+  if (virtualMatches.length) {
     const label = document.createElement("p");
     label.className = "match-label";
     label.textContent = "同名のノード";
     elements.links.append(label);
-    for (const node of selectedTarget.matches) {
+    for (const node of virtualMatches) {
       const chip = document.createElement("button");
       chip.type = "button";
       chip.className = "link-chip";
@@ -361,29 +371,20 @@ function renderFolderContents() {
     title.textContent = node.title;
     path.textContent = `${node.type === "folder" ? "フォルダ" : "ブックマーク"}｜${node.folder}`;
     identity.append(title, path);
-    if (node.type === "folder") {
-      identity.addEventListener("click", () => navigateTo({ type: "folder", node }));
-      actions.append(createIconButton("folder", `${node.title}を開く`, () => navigateTo({ type: "folder", node })));
-    } else {
-      identity.addEventListener("click", async () => {
+    identity.addEventListener("click", () => navigateTo({ type: node.type, node }));
+    if (node.type === "bookmark") {
+      actions.append(createIconButton("open", isBookmarkletUrl(node.url)
+        ? `${node.title}を現在のタブで実行`
+        : `${node.title}を新しいタブで開く`, async () => {
         try {
           await openBookmarkUrl(node);
         } catch (error) {
           elements.folderStatus.textContent = `実行できませんでした: ${error.message}`;
         }
-      });
-      actions.append(
-        createIconButton("edit", `${node.title}の説明を編集`, () => navigateTo({ type: "bookmark", node })),
-        createIconButton("open", `${node.title}を開く`, async () => {
-          try {
-            await openBookmarkUrl(node);
-          } catch (error) {
-            elements.folderStatus.textContent = `実行できませんでした: ${error.message}`;
-          }
-        })
-      );
+      }));
     }
-    row.append(identity, actions);
+    row.append(identity);
+    if (node.type === "bookmark") row.append(actions);
     item.append(row);
     elements.folderResults.append(item);
   }
@@ -406,8 +407,9 @@ function openNode(node, edit = false) {
   lastSubmittedDescriptions.set(node.id, elements.description.value);
   elements.folderContents.hidden = node.type !== "folder";
   elements.folderSearch.value = "";
+  elements.linksSearch.value = "";
   if (node.type === "folder") {
-    elements.folderSearch.placeholder = `「${node.title}」内を検索`;
+    elements.folderSearch.placeholder = `「${node.title}」内のLinksを検索`;
     renderFolderContents();
   }
   elements.saveStatus.textContent = "";
@@ -441,6 +443,7 @@ function openVirtual(target) {
   elements.title.hidden = false;
   elements.titleEditor.hidden = true;
   elements.url.hidden = true;
+  elements.linksSearch.value = "";
   elements.descriptionArea.hidden = true;
   elements.folderContents.hidden = true;
   elements.saveStatus.textContent = "";
@@ -459,7 +462,8 @@ async function navigateTo(target) {
   if (selectedTarget) {
     navigationStack.push({
       target: selectedTarget,
-      folderQuery: selectedNode?.type === "folder" ? elements.folderSearch.value : ""
+      folderQuery: selectedNode?.type === "folder" ? elements.folderSearch.value : "",
+      linksQuery: elements.linksSearch.value
     });
   }
   showTarget(target);
@@ -475,6 +479,8 @@ async function closeDetail() {
   if (navigationStack.length) {
     const previous = navigationStack.pop();
     showTarget(previous.target);
+    elements.linksSearch.value = previous.linksQuery || "";
+    renderLinks();
     if (selectedNode?.type === "folder") {
       elements.folderSearch.value = previous.folderQuery;
       renderFolderContents();
@@ -530,7 +536,7 @@ async function finishTitleEditing() {
     selectedNode.title = updated.title;
     elements.title.textContent = updated.title;
     if (selectedNode.type === "folder") {
-      elements.folderSearch.placeholder = `「${updated.title}」内を検索`;
+      elements.folderSearch.placeholder = `「${updated.title}」内のLinksを検索`;
     }
     elements.saveStatus.textContent = "タイトルを保存しました";
   } catch {
@@ -695,7 +701,7 @@ async function refreshBookmarks() {
       if (elements.titleEditor.hidden) elements.title.textContent = latest.title;
       if (latest.type === "bookmark" && elements.url.readOnly) elements.url.value = displayUrl(latest.url);
       if (latest.type === "folder") {
-        elements.folderSearch.placeholder = `「${latest.title}」内を検索`;
+        elements.folderSearch.placeholder = `「${latest.title}」内のLinksを検索`;
         renderFolderContents();
       }
       renderLinks();
@@ -715,6 +721,7 @@ async function refreshBookmarks() {
 
 elements.search.addEventListener("input", renderResults);
 elements.folderSearch.addEventListener("input", renderFolderContents);
+elements.linksSearch.addEventListener("input", renderLinks);
 elements.home.addEventListener("click", goHome);
 elements.back.addEventListener("click", () => closeDetail());
 elements.title.addEventListener("click", startTitleEditing);
