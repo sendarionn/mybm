@@ -1,4 +1,5 @@
 import {
+  bookmarkComparator,
   flattenNodes,
   buildInitialNodeList,
   buildLinksForTarget,
@@ -13,15 +14,18 @@ import {
   pendingFolderTargetKey,
   resolveLinkedLabel,
   searchFolderNodes,
-  searchNodes
+  searchNodes,
+  sortFolderChildren
 } from "./core.mjs";
 import { createDescriptionEditor } from "./editor.mjs";
-import { readMetadata, readShowBookmarklets } from "./storage.mjs";
+import { readLastOpenedAt, readMetadata, readViewSettings } from "./storage.mjs";
 
 const RESULT_RENDER_BATCH_SIZE = 100;
 
 const elements = {
   home: document.querySelector("#app-title"),
+  showBookmarklets: document.querySelector("#show-bookmarklets"),
+  sortOrder: document.querySelector("#sort-order"),
   listView: document.querySelector("#list-view"),
   detailView: document.querySelector("#detail-view"),
   search: document.querySelector("#search"),
@@ -48,7 +52,8 @@ const elements = {
 
 let nodes = [];
 let metadata = {};
-let showBookmarklets = true;
+let viewSettings = { showBookmarklets: true, sortOrder: "added" };
+let lastOpenedAt = {};
 let selectedNode = null;
 let selectedTarget = null;
 let navigationStack = [];
@@ -60,14 +65,47 @@ let descriptionEditor = null;
 let resultRenderGeneration = 0;
 
 async function loadData() {
-  const [tree, storedMetadata, storedShowBookmarklets] = await Promise.all([
+  const [tree, storedMetadata, storedViewSettings, storedLastOpenedAt] = await Promise.all([
     chrome.bookmarks.getTree(),
     readMetadata(chrome.storage.local),
-    readShowBookmarklets(chrome.storage.local)
+    readViewSettings(chrome.storage.local),
+    readLastOpenedAt(chrome.storage.local)
   ]);
   nodes = flattenNodes(tree);
   metadata = storedMetadata;
-  showBookmarklets = storedShowBookmarklets;
+  lastOpenedAt = storedLastOpenedAt;
+  applyViewSettings(storedViewSettings);
+}
+
+function applyViewSettings(settings) {
+  viewSettings = settings;
+  elements.showBookmarklets.checked = settings.showBookmarklets;
+  elements.sortOrder.value = settings.sortOrder;
+}
+
+function renderVisibleNodes() {
+  if (!elements.listView.hidden) renderResults();
+  if (selectedNode?.type === "folder") renderFolderContents();
+}
+
+async function changeViewSettings(changes) {
+  const previous = viewSettings;
+  applyViewSettings({ ...viewSettings, ...changes });
+  renderVisibleNodes();
+  try {
+    await chrome.storage.local.set(changes);
+  } catch (error) {
+    console.error("mybm view settings save failed", error);
+    applyViewSettings(previous);
+    renderVisibleNodes();
+    const status = elements.listView.hidden ? elements.saveStatus : elements.status;
+    status.textContent = "表示設定を保存できませんでした";
+  }
+}
+
+function recordOpened(bookmark) {
+  chrome.runtime.sendMessage({ type: "bookmarkOpened", nodeId: bookmark.id })
+    .catch((error) => console.error("mybm open record failed", error));
 }
 
 async function consumePendingFolderTarget() {
@@ -128,6 +166,8 @@ function prependFavicon(identity, bookmark) {
 
 async function openBookmarkUrl(bookmark) {
   if (!isBookmarkletUrl(bookmark.url)) {
+    // 新しいタブが前面に出るとポップアップが閉じるため、先に記録を送る
+    recordOpened(bookmark);
     await chrome.tabs.create({ url: bookmark.url });
     return;
   }
@@ -143,16 +183,17 @@ async function openBookmarkUrl(bookmark) {
     injectImmediately: true,
     js: [{ code: bookmarkletSource(bookmark.url) }]
   });
+  recordOpened(bookmark);
 }
 
 function renderResults() {
   const generation = ++resultRenderGeneration;
   const query = elements.search.value;
-  const visibleNodes = filterBookmarklets(nodes, showBookmarklets);
+  const visibleNodes = filterBookmarklets(nodes, viewSettings.showBookmarklets);
   const matches = query.trim()
     ? searchNodes(visibleNodes, metadata, query)
-    : buildInitialNodeList(visibleNodes);
-  elements.heading.textContent = query.trim() ? "検索結果" : "フォルダごとに表示（ブックマークは追加順）";
+    : buildInitialNodeList(visibleNodes, bookmarkComparator(viewSettings.sortOrder, lastOpenedAt));
+  elements.heading.textContent = query.trim() ? "検索結果" : `フォルダごとに表示（ブックマークは${viewSettings.sortOrder === "accessed" ? "アクセス順" : "追加順"}）`;
   elements.results.replaceChildren();
   elements.status.textContent = matches.length ? "" : "該当する項目がありません";
   let offset = 0;
@@ -370,12 +411,15 @@ function renderFolderContents() {
   elements.folderResults.replaceChildren();
   if (selectedNode?.type !== "folder") return;
   const query = elements.folderSearch.value;
-  const matches = searchFolderNodes(
-    filterBookmarklets(nodes, showBookmarklets),
+  const found = searchFolderNodes(
+    filterBookmarklets(nodes, viewSettings.showBookmarklets),
     metadata,
     selectedNode.id,
     query
   );
+  const matches = query.trim()
+    ? found
+    : sortFolderChildren(found, bookmarkComparator(viewSettings.sortOrder, lastOpenedAt));
   elements.folderStatus.textContent = matches.length ? "" : "該当する項目がありません";
   for (const node of matches) {
     const item = document.createElement("li");
@@ -742,6 +786,12 @@ async function refreshBookmarks() {
   if (!elements.listView.hidden) renderResults();
 }
 
+elements.showBookmarklets.addEventListener("change", () => {
+  changeViewSettings({ showBookmarklets: elements.showBookmarklets.checked });
+});
+elements.sortOrder.addEventListener("change", () => {
+  changeViewSettings({ sortOrder: elements.sortOrder.value });
+});
 elements.search.addEventListener("input", renderResults);
 elements.folderSearch.addEventListener("input", renderFolderContents);
 elements.linksSearch.addEventListener("input", renderLinks);
@@ -797,10 +847,9 @@ for (const event of [
 }
 
 chrome.storage.onChanged.addListener((changes, areaName) => {
-  if (areaName !== "local" || !changes.showBookmarklets) return;
-  showBookmarklets = changes.showBookmarklets.newValue !== false;
-  if (!elements.listView.hidden) renderResults();
-  if (selectedNode?.type === "folder") renderFolderContents();
+  if (areaName !== "local" || !changes.lastOpenedAt) return;
+  lastOpenedAt = changes.lastOpenedAt.newValue || {};
+  if (viewSettings.sortOrder === "accessed") renderVisibleNodes();
 });
 
 chrome.runtime.onMessage.addListener((message) => {

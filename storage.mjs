@@ -40,13 +40,27 @@ export async function writeMetadata(storageArea, metadata) {
   });
 }
 
-export async function readShowBookmarklets(storageArea) {
-  const { showBookmarklets } = await storageArea.get(["showBookmarklets"]);
-  return showBookmarklets !== false;
+export async function readViewSettings(storageArea) {
+  const stored = await storageArea.get(["showBookmarklets", "sortOrder"]);
+  return {
+    showBookmarklets: stored.showBookmarklets !== false,
+    sortOrder: stored.sortOrder === "accessed" ? "accessed" : "added"
+  };
 }
 
-export async function writeShowBookmarklets(storageArea, show) {
-  await storageArea.set({ showBookmarklets: show });
+export async function readLastOpenedAt(storageArea) {
+  const { lastOpenedAt } = await storageArea.get(["lastOpenedAt"]);
+  return isRecord(lastOpenedAt) ? lastOpenedAt : {};
+}
+
+export async function recordBookmarkOpened(storageArea, id, openedAt) {
+  const lastOpenedAt = await readLastOpenedAt(storageArea);
+  await storageArea.set({ lastOpenedAt: { ...lastOpenedAt, [id]: openedAt } });
+}
+
+export async function removeLastOpenedEntries(storageArea, ids) {
+  const lastOpenedAt = await readLastOpenedAt(storageArea);
+  if (removeMetadataEntries(lastOpenedAt, ids)) await storageArea.set({ lastOpenedAt });
 }
 
 export async function preserveMetadataForUpdate(storageArea) {

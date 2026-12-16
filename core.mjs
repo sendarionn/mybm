@@ -273,6 +273,7 @@ export function flattenNodes(nodes, parentPath = [], parentId = null) {
         title: node.title || node.url,
         url: node.url || "",
         dateAdded: node.dateAdded || 0,
+        ...(node.dateLastUsed ? { dateLastUsed: node.dateLastUsed } : {}),
         folder: currentPath
       });
     }
@@ -533,7 +534,21 @@ export function searchBookmarks(bookmarks, metadata, rawQuery) {
   return searchNodes(bookmarks, metadata, rawQuery);
 }
 
-export function buildInitialNodeList(nodes) {
+export function bookmarkComparator(sortOrder, lastOpenedAt = {}) {
+  const byAdded = (a, b) => a.dateAdded - b.dateAdded;
+  if (sortOrder !== "accessed") return byAdded;
+  const accessedAt = ({ id, dateLastUsed }) => Math.max(dateLastUsed || 0, lastOpenedAt[id] || 0);
+  return (a, b) => accessedAt(b) - accessedAt(a) || byAdded(a, b);
+}
+
+export function sortFolderChildren(nodes, compareBookmarks) {
+  return [
+    ...nodes.filter(({ type }) => type === "folder"),
+    ...nodes.filter(({ type }) => type === "bookmark").toSorted(compareBookmarks)
+  ];
+}
+
+export function buildInitialNodeList(nodes, compareBookmarks = bookmarkComparator("added")) {
   const nodeIds = new Set(nodes.map(({ id }) => id));
   const childrenByParentId = new Map();
   for (const node of nodes) {
@@ -548,7 +563,7 @@ export function buildInitialNodeList(nodes) {
     const folders = children.filter(({ type }) => type === "folder");
     const bookmarks = children
       .filter(({ type }) => type === "bookmark")
-      .toSorted((a, b) => a.dateAdded - b.dateAdded);
+      .toSorted(compareBookmarks);
 
     for (const folder of folders) {
       if (nodeIds.has(folder.parentId)) result.push(folder);
@@ -564,7 +579,7 @@ export function buildInitialNodeList(nodes) {
 
   result.push(...nodes
     .filter(({ type, parentId }) => type === "bookmark" && !nodeIds.has(parentId))
-    .toSorted((a, b) => a.dateAdded - b.dateAdded));
+    .toSorted(compareBookmarks));
   return result;
 }
 

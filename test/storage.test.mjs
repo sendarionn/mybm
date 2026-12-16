@@ -4,11 +4,13 @@ import {
   METADATA_SCHEMA_VERSION,
   preserveMetadataForUpdate,
   readMetadata,
-  readShowBookmarklets,
+  readLastOpenedAt,
+  readViewSettings,
+  recordBookmarkOpened,
+  removeLastOpenedEntries,
   removeMetadataEntries,
   resolveStoredMetadata,
-  writeMetadata,
-  writeShowBookmarklets
+  writeMetadata
 } from "../storage.mjs";
 
 function createStorage(initial = {}) {
@@ -93,13 +95,20 @@ test("削除フォルダと配下ノードのメタデータだけを整理す�
   assert.deepEqual(metadata, { keep: { description: "維持" } });
 });
 
-test("ブックマークレットは初期状態で表示し、設定を保存してもメモを変更しない", async () => {
+test("表示設定の初期値と保存値を読み込む", async () => {
+  assert.deepEqual(await readViewSettings(createStorage()), { showBookmarklets: true, sortOrder: "added" });
+  assert.deepEqual(
+    await readViewSettings(createStorage({ showBookmarklets: false, sortOrder: "accessed" })),
+    { showBookmarklets: false, sortOrder: "accessed" }
+  );
+});
+
+test("開いた日時の記録と削除はメモを変更しない", async () => {
   const metadata = { "1": { bookmarkId: "1", description: "メモ", updatedAt: 1 } };
   const storage = createStorage({ metadata });
-  assert.equal(await readShowBookmarklets(storage), true);
-  await writeShowBookmarklets(storage, false);
-  assert.equal(await readShowBookmarklets(storage), false);
-  await writeShowBookmarklets(storage, true);
-  assert.equal(await readShowBookmarklets(storage), true);
+  await recordBookmarkOpened(storage, "1", 10);
+  await recordBookmarkOpened(storage, "2", 20);
+  await removeLastOpenedEntries(storage, ["1"]);
+  assert.deepEqual(await readLastOpenedAt(storage), { "2": 20 });
   assert.deepEqual(storage.values.metadata, metadata);
 });

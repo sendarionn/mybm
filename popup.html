@@ -10,6 +10,16 @@
     <main id="app">
       <header class="app-header">
         <button id="app-title" class="home-button" type="button" aria-label="mybmのホームへ戻る">mybm</button>
+        <div class="view-controls">
+          <label class="switch-label">
+            <span>ブックマークレット</span>
+            <input id="show-bookmarklets" class="switch" type="checkbox" role="switch" aria-label="ブックマークレットを表示" checked>
+          </label>
+          <select id="sort-order" class="sort-order" aria-label="表示順">
+            <option value="added">追加順</option>
+            <option value="accessed">アクセス順</option>
+          </select>
+        </div>
       </header>
       <section id="list-view" aria-labelledby="app-title">
         <div class="search-wrap">

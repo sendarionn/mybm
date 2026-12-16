@@ -13,6 +13,8 @@ import {
 } from "./core.mjs";
 import {
   readMetadata,
+  recordBookmarkOpened,
+  removeLastOpenedEntries,
   removeMetadataEntries,
   writeMetadata
 } from "./storage.mjs";
@@ -60,6 +62,10 @@ async function executeBookmarklet(bookmark) {
     injectImmediately: true,
     js: [{ code: bookmarkletSource(bookmark.url) }]
   });
+}
+
+function recordOpened(id) {
+  return queueMetadataMutation(() => recordBookmarkOpened(chrome.storage.local, id, Date.now()));
 }
 
 async function openBookmark(bookmark, disposition) {
@@ -120,7 +126,7 @@ chrome.omnibox.onInputEntered.addListener((text, disposition) => {
     .then(({ nodes, metadata }) => {
       const node = resolveOmniboxNode(nodes, metadata, text);
       if (node?.type === "folder") return openFolder(node, disposition);
-      if (node) return openBookmark(node, disposition);
+      if (node) return openBookmark(node, disposition).then(() => recordOpened(node.id));
       return undefined;
     })
     .catch((error) => console.error("mybm omnibox open failed", error));
@@ -131,6 +137,12 @@ chrome.runtime.onInstalled.addListener(async () => {
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.type === "bookmarkOpened") {
+    recordOpened(message.nodeId)
+      .then(() => sendResponse({ ok: true }))
+      .catch((error) => sendResponse({ ok: false, error: String(error) }));
+    return true;
+  }
   if (message?.type !== "saveMetadataEntry") return false;
   queueMetadataMutation(async () => {
     const nodes = await loadNodes();
@@ -189,9 +201,11 @@ chrome.bookmarks.onChanged.addListener(async (id, changeInfo) => {
 
 chrome.bookmarks.onRemoved.addListener(async (id, removeInfo) => {
   await queueMetadataMutation(async () => {
+    const ids = removedNodeIds(id, removeInfo.node);
     const metadata = await readMetadata(chrome.storage.local);
-    const changed = removeMetadataEntries(metadata, removedNodeIds(id, removeInfo.node));
+    const changed = removeMetadataEntries(metadata, ids);
     if (changed) await writeMetadata(chrome.storage.local, metadata);
+    await removeLastOpenedEntries(chrome.storage.local, ids);
   });
 });
 

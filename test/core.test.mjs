@@ -23,7 +23,9 @@ import {
   isBookmarkletUrl,
   bookmarkletSource,
   faviconUrl,
+  bookmarkComparator,
   filterBookmarklets,
+  sortFolderChildren,
   buildMatchContext,
   buildLinkSuggestions,
   findMatchingDescriptionLine,
@@ -639,4 +641,19 @@ test("ブックマークレット非表示時は通常のブックマークと�
   ];
   assert.deepEqual(filterBookmarklets(nodes, false).map(({ id }) => id), ["1", "2"]);
   assert.deepEqual(filterBookmarklets(nodes, true).map(({ id }) => id), ["1", "2", "3"]);
+});
+
+test("アクセス順はChromeとmybmの新しい方の日時を使い、記録なしを追加順で後ろに並べる", () => {
+  const nodes = flattenNodes([{ id: "0", title: "", children: [{ id: "bar", title: "バー", children: [
+    { id: "new", title: "new", url: "https://new.example", dateAdded: 4 },
+    { id: "old", title: "old", url: "https://old.example", dateAdded: 1 },
+    { id: "chrome", title: "chrome", url: "https://chrome.example", dateAdded: 2, dateLastUsed: 500 },
+    { id: "mybm", title: "mybm", url: "https://mybm.example", dateAdded: 3, dateLastUsed: 100 },
+    { id: "sub", title: "sub", children: [] }
+  ] }] }]);
+  const accessed = bookmarkComparator("accessed", { mybm: 900 });
+  const ids = (list) => list.map(({ id }) => id);
+  assert.deepEqual(ids(buildInitialNodeList(nodes, accessed)), ["sub", "mybm", "chrome", "old", "new"]);
+  assert.deepEqual(ids(buildInitialNodeList(nodes)), ["sub", "old", "chrome", "mybm", "new"]);
+  assert.deepEqual(ids(sortFolderChildren(childNodes(nodes, "bar"), accessed)), ["sub", "mybm", "chrome", "old", "new"]);
 });

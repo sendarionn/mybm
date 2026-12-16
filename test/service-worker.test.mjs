@@ -133,3 +133,13 @@ test("保存後に再読み込みしてもメモとリンクと被リンクを�
   const folder = nodes.find(({ id }) => id === "folder");
   assert.deepEqual(buildLinksForTarget(nodes, metadata, { type: "folder", node: folder }), ["ChatGPT"]);
 });
+
+test("同時に届いた開いた記録をすべて保存する", async () => {
+  resetStorage();
+  const open = (nodeId) => new Promise((resolve) => {
+    assert.equal(messageListeners[0]({ type: "bookmarkOpened", nodeId }, {}, resolve), true);
+  });
+  const responses = await Promise.all([open("a"), open("b")]);
+  assert.deepEqual(responses, [{ ok: true }, { ok: true }]);
+  assert.deepEqual(Object.keys(storageValues.lastOpenedAt).sort(), ["a", "b"]);
+});
