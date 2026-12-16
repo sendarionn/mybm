@@ -5,6 +5,7 @@ import {
   buildLinkSuggestions,
   bookmarkletSource,
   faviconUrl,
+  filterBookmarklets,
   isBookmarkletUrl,
   parseDescriptionLines,
   mergeRenamedLinksIntoEditedDescription,
@@ -15,7 +16,7 @@ import {
   searchNodes
 } from "./core.mjs";
 import { createDescriptionEditor } from "./editor.mjs";
-import { readMetadata } from "./storage.mjs";
+import { readMetadata, readShowBookmarklets } from "./storage.mjs";
 
 const RESULT_RENDER_BATCH_SIZE = 100;
 
@@ -47,6 +48,7 @@ const elements = {
 
 let nodes = [];
 let metadata = {};
+let showBookmarklets = true;
 let selectedNode = null;
 let selectedTarget = null;
 let navigationStack = [];
@@ -58,12 +60,14 @@ let descriptionEditor = null;
 let resultRenderGeneration = 0;
 
 async function loadData() {
-  const [tree, storedMetadata] = await Promise.all([
+  const [tree, storedMetadata, storedShowBookmarklets] = await Promise.all([
     chrome.bookmarks.getTree(),
-    readMetadata(chrome.storage.local)
+    readMetadata(chrome.storage.local),
+    readShowBookmarklets(chrome.storage.local)
   ]);
   nodes = flattenNodes(tree);
   metadata = storedMetadata;
+  showBookmarklets = storedShowBookmarklets;
 }
 
 async function consumePendingFolderTarget() {
@@ -144,9 +148,10 @@ async function openBookmarkUrl(bookmark) {
 function renderResults() {
   const generation = ++resultRenderGeneration;
   const query = elements.search.value;
+  const visibleNodes = filterBookmarklets(nodes, showBookmarklets);
   const matches = query.trim()
-    ? searchNodes(nodes, metadata, query)
-    : buildInitialNodeList(nodes);
+    ? searchNodes(visibleNodes, metadata, query)
+    : buildInitialNodeList(visibleNodes);
   elements.heading.textContent = query.trim() ? "検索結果" : "フォルダごとに表示（ブックマークは追加順）";
   elements.results.replaceChildren();
   elements.status.textContent = matches.length ? "" : "該当する項目がありません";
@@ -365,7 +370,12 @@ function renderFolderContents() {
   elements.folderResults.replaceChildren();
   if (selectedNode?.type !== "folder") return;
   const query = elements.folderSearch.value;
-  const matches = searchFolderNodes(nodes, metadata, selectedNode.id, query);
+  const matches = searchFolderNodes(
+    filterBookmarklets(nodes, showBookmarklets),
+    metadata,
+    selectedNode.id,
+    query
+  );
   elements.folderStatus.textContent = matches.length ? "" : "該当する項目がありません";
   for (const node of matches) {
     const item = document.createElement("li");
@@ -785,6 +795,13 @@ for (const event of [
 ]) {
   event.addListener(refreshBookmarks);
 }
+
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName !== "local" || !changes.showBookmarklets) return;
+  showBookmarklets = changes.showBookmarklets.newValue !== false;
+  if (!elements.listView.hidden) renderResults();
+  if (selectedNode?.type === "folder") renderFolderContents();
+});
 
 chrome.runtime.onMessage.addListener((message) => {
   if (message?.type === "linkedNodeRenamed") applyLinkedNodeRename(message);

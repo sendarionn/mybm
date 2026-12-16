@@ -9,6 +9,10 @@ export function isBookmarkletUrl(url = "") {
   return BOOKMARKLET_PATTERN.test(url);
 }
 
+export function filterBookmarklets(nodes, showBookmarklets) {
+  return showBookmarklets ? nodes : nodes.filter(({ url }) => !isBookmarkletUrl(url));
+}
+
 export function faviconUrl(extensionBaseUrl, pageUrl) {
   const url = new URL("_favicon/", extensionBaseUrl);
   url.searchParams.set("pageUrl", pageUrl);

@@ -23,6 +23,7 @@ import {
   isBookmarkletUrl,
   bookmarkletSource,
   faviconUrl,
+  filterBookmarklets,
   buildMatchContext,
   buildLinkSuggestions,
   findMatchingDescriptionLine,
@@ -628,4 +629,14 @@ test("クエリを含むURLもファビコン取得用URLへ正しく埋め込�
   assert.equal(url.href.startsWith("chrome-extension://abc/_favicon/?"), true);
   assert.equal(url.searchParams.get("pageUrl"), pageUrl);
   assert.equal(url.searchParams.get("size"), "32");
+});
+
+test("ブックマークレット非表示時は通常のブックマークとフォルダだけを残す", () => {
+  const nodes = [
+    { id: "1", type: "folder", url: "" },
+    { id: "2", type: "bookmark", url: "https://example.com/" },
+    { id: "3", type: "bookmark", url: "JavaScript:alert(1)" }
+  ];
+  assert.deepEqual(filterBookmarklets(nodes, false).map(({ id }) => id), ["1", "2"]);
+  assert.deepEqual(filterBookmarklets(nodes, true).map(({ id }) => id), ["1", "2", "3"]);
 });

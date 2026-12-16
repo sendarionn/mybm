@@ -40,6 +40,15 @@ export async function writeMetadata(storageArea, metadata) {
   });
 }
 
+export async function readShowBookmarklets(storageArea) {
+  const { showBookmarklets } = await storageArea.get(["showBookmarklets"]);
+  return showBookmarklets !== false;
+}
+
+export async function writeShowBookmarklets(storageArea, show) {
+  await storageArea.set({ showBookmarklets: show });
+}
+
 export async function preserveMetadataForUpdate(storageArea) {
   const metadata = await readMetadata(storageArea);
   if (!hasMetadata(metadata)) return metadata;
