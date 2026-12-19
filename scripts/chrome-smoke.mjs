@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import readline from "node:readline";
 
 const extensionPath = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
@@ -387,6 +388,15 @@ try {
   }));
   assert.equal(reloadedStored.metadata[fixtures.folder.id].description, "Chrome smoke memo");
   assert.equal(reloadedStored.metadata[fixtures.bookmark.id].description, "Bookmark smoke memo");
+  const { version: expectedVersion } = JSON.parse(await readFile(new URL("../manifest.json", import.meta.url), "utf8"));
+  const loadedVersion = returnedJson(await call("evaluate_script", {
+    serviceWorkerId: reloadedWorkerId,
+    function: `() => chrome.runtime.getManifest().version`,
+    waitForStableDom: false
+  }));
+  assert.equal(loadedVersion, expectedVersion);
+  const extensionsList = textContent(await call("list_extensions"));
+  assert.match(extensionsList, new RegExp(`mybm[^\\n]*${expectedVersion.replaceAll(".", "\\.")}`));
   console.log("Chrome実機スモークテスト成功");
 } finally {
   child.kill("SIGTERM");

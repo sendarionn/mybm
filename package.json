@@ -1,12 +1,13 @@
 {
   "name": "mybm",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "esbuild popup.js --bundle --format=esm --minify-whitespace --outfile=dist/popup.js",
     "test": "node --test",
-    "test:chrome": "node scripts/chrome-smoke.mjs"
+    "test:chrome": "node scripts/chrome-smoke.mjs",
+    "version:set": "node scripts/version.mjs"
   },
   "devDependencies": {
     "@codemirror/autocomplete": "^6.20.3",
