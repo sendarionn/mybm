@@ -682,3 +682,49 @@ test("アクセス順の未アクセス項目は追加日時の古い順のま�
   ];
   assert.deepEqual(sortFolderChildren(nodes, bookmarkComparator("accessed")).map(({ id }) => id), ["used", "old", "new"]);
 });
+
+test("ブックマークレット非表示時はブックマークレットだけを含むフォルダを子孫まで判定して隠す", () => {
+  const nodes = flattenNodes([{ id: "0", title: "", children: [{ id: "bar", title: "バー", children: [
+    { id: "only", title: "レットのみ", children: [
+      { id: "only-let", title: "let", url: "javascript:void(0)" },
+      { id: "only-sub", title: "サブ", children: [
+        { id: "only-sub-let", title: "let", url: "javascript:alert(1)" }
+      ] }
+    ] },
+    { id: "mixed", title: "混在", children: [
+      { id: "mixed-let", title: "let", url: "javascript:void(0)" },
+      { id: "mixed-page", title: "page", url: "https://mixed.example" }
+    ] },
+    { id: "normal", title: "通常のみ", children: [
+      { id: "normal-page", title: "page", url: "https://normal.example" }
+    ] },
+    { id: "deep", title: "深い", children: [
+      { id: "deep-let", title: "let", url: "javascript:void(0)" },
+      { id: "deep-sub", title: "サブ", children: [
+        { id: "deep-sub-let-folder", title: "レットのみ", children: [
+          { id: "deep-sub-let", title: "let", url: "javascript:void(0)" }
+        ] },
+        { id: "deep-sub-sub", title: "サブサブ", children: [
+          { id: "deep-page", title: "page", url: "https://deep.example" }
+        ] }
+      ] }
+    ] },
+    { id: "empty", title: "空", children: [] },
+    { id: "with-empty", title: "空フォルダあり", children: [
+      { id: "with-empty-let", title: "let", url: "javascript:void(0)" },
+      { id: "with-empty-sub", title: "空", children: [] }
+    ] }
+  ] }] }]);
+  const ids = (list) => list.map(({ id }) => id);
+  assert.deepEqual(ids(filterBookmarklets(nodes, false)), [
+    "bar",
+    "mixed", "mixed-page",
+    "normal", "normal-page",
+    "deep", "deep-sub", "deep-sub-sub", "deep-page",
+    "empty",
+    "with-empty", "with-empty-sub"
+  ]);
+  assert.deepEqual(ids(filterBookmarklets(nodes, true)), ids(nodes));
+  const visible = filterBookmarklets(nodes, false);
+  assert.deepEqual(ids(buildInitialNodeList(visible)), ids(buildInitialNodeList(nodes)).filter((id) => ids(visible).includes(id)));
+});

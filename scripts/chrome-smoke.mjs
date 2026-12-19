@@ -125,6 +125,88 @@ try {
   assertAscendingIndexes([searched[2], searched[0]]);
   assertAscendingIndexes([searched[2], searched[1]]);
 
+  await call("evaluate_script", {
+    pageId: popupPageId,
+    function: `() => {
+      const input = document.querySelector("#search");
+      input.value = "";
+      input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "deleteContentBackward" }));
+    }`
+  });
+  const letFixtures = returnedJson(await call("evaluate_script", {
+    serviceWorkerId,
+    function: `async () => {
+      const create = (details) => chrome.bookmarks.create(details);
+      const onlyFolder = await create({ title: "zzletonly folder" });
+      await create({ parentId: onlyFolder.id, title: "zzlet in only", url: "javascript:void(0)" });
+      const mixedFolder = await create({ title: "zzletmixed folder" });
+      await create({ parentId: mixedFolder.id, title: "zzlet in mixed", url: "javascript:void(0)" });
+      await create({ parentId: mixedFolder.id, title: "zzpage in mixed", url: "https://example.com/let-mixed" });
+      const deepParent = await create({ title: "zzletdeepparent folder" });
+      await create({ parentId: deepParent.id, title: "zzlet in deep", url: "javascript:void(0)" });
+      const deepChild = await create({ parentId: deepParent.id, title: "zzletdeepchild folder" });
+      const deepPage = await create({ parentId: deepChild.id, title: "zzpage in deep", url: "https://example.com/let-deep" });
+      return { onlyFolder, mixedFolder, deepParent, deepChild, deepPage };
+    }`,
+    waitForStableDom: false
+  }));
+  const setShowBookmarklets = (checked) => call("evaluate_script", {
+    pageId: popupPageId,
+    function: `() => {
+      const input = document.querySelector("#show-bookmarklets");
+      if (input.checked !== ${checked}) input.click();
+    }`
+  });
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
+  await settle();
+  current = await snapshot();
+  for (const title of ["zzletonly folder", "zzlet in only", "zzletmixed folder", "zzlet in mixed", "zzletdeepparent folder", "zzlet in deep"]) {
+    assert.match(current, new RegExp(title));
+  }
+  await setShowBookmarklets(false);
+  await settle();
+  current = await snapshot();
+  for (const title of ["zzletonly folder", "zzlet in only", "zzlet in mixed", "zzlet in deep"]) {
+    assert.doesNotMatch(current, new RegExp(title));
+  }
+  for (const title of ["zzletmixed folder", "zzpage in mixed", "zzletdeepparent folder", "zzletdeepchild folder", "zzpage in deep"]) {
+    assert.match(current, new RegExp(title));
+  }
+
+  const runInWorker = (body) => call("evaluate_script", { serviceWorkerId, function: `async () => { ${body} }`, waitForStableDom: false });
+  await runInWorker(`await chrome.bookmarks.create({ parentId: "${letFixtures.onlyFolder.id}", title: "zzpage added", url: "https://example.com/let-added" });`);
+  await settle();
+  current = await snapshot();
+  assert.match(current, /zzletonly folder/);
+  assert.match(current, /zzpage added/);
+  assert.doesNotMatch(current, /zzlet in only/);
+
+  await runInWorker(`
+    const [folder] = await chrome.bookmarks.getSubTree("${letFixtures.onlyFolder.id}");
+    for (const child of folder.children) if (child.url?.startsWith("https:")) await chrome.bookmarks.remove(child.id);
+  `);
+  await settle();
+  current = await snapshot();
+  assert.doesNotMatch(current, /zzletonly folder/);
+  assert.doesNotMatch(current, /zzpage added/);
+
+  await runInWorker(`await chrome.bookmarks.move("${letFixtures.deepPage.id}", { parentId: "${letFixtures.onlyFolder.id}" });`);
+  await settle();
+  current = await snapshot();
+  assert.match(current, /zzletonly folder/);
+  assert.match(current, /zzpage in deep/);
+  assert.doesNotMatch(current, /zzlet in only/);
+  // 移動で空になったフォルダは、空フォルダとして従来どおり表示する
+  assert.match(current, /zzletdeepchild folder/);
+  assert.match(current, /zzletdeepparent folder/);
+
+  await setShowBookmarklets(true);
+  await settle();
+  current = await snapshot();
+  for (const title of ["zzletonly folder", "zzlet in only", "zzlet in mixed", "zzletdeepparent folder", "zzletdeepchild folder", "zzlet in deep"]) {
+    assert.match(current, new RegExp(title));
+  }
+
   const globalSearchUid = uidFor(current, /searchbox "ブックマークを検索"/);
   await call("fill", { pageId: popupPageId, uid: globalSearchUid, value: "no matching node" });
   current = await snapshot();

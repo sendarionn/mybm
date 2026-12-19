@@ -10,7 +10,25 @@ export function isBookmarkletUrl(url = "") {
 }
 
 export function filterBookmarklets(nodes, showBookmarklets) {
-  return showBookmarklets ? nodes : nodes.filter(({ url }) => !isBookmarkletUrl(url));
+  if (showBookmarklets) return nodes;
+  const childrenByParentId = new Map();
+  for (const node of nodes) {
+    const siblings = childrenByParentId.get(node.parentId) || [];
+    siblings.push(node);
+    childrenByParentId.set(node.parentId, siblings);
+  }
+  // 子を持つフォルダは、子がすべて非表示のときだけ隠す。元から空のフォルダは表示したままにする。
+  const hiddenById = new Map();
+  const isHidden = (node) => {
+    if (node.type !== "folder") return isBookmarkletUrl(node.url);
+    if (!hiddenById.has(node.id)) {
+      hiddenById.set(node.id, false);
+      const children = childrenByParentId.get(node.id) || [];
+      hiddenById.set(node.id, children.length > 0 && children.every(isHidden));
+    }
+    return hiddenById.get(node.id);
+  };
+  return nodes.filter((node) => !isHidden(node));
 }
 
 export function faviconUrl(extensionBaseUrl, pageUrl) {
