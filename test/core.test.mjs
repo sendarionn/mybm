@@ -122,7 +122,7 @@ test("未検索時は追加日時の新しい順になる", () => {
   assert.deepEqual(searchBookmarks(bookmarks, {}, "").map(({ id }) => id), ["2", "3", "1"]);
 });
 
-test("初期一覧は内部ルートを除くフォルダを階層順に並べてからブックマークを追加順に表示する", () => {
+test("初期一覧は内部ルートを除くフォルダを階層順に並べてからブックマークを追加日時の新しい順に表示する", () => {
   const nodes = flattenNodes([{ id: "0", title: "", children: [{
     id: "1",
     title: "ブックマーク バー",
@@ -142,7 +142,7 @@ test("初期一覧は内部ルートを除くフォルダを階層順に並べ�
   ]);
 });
 
-test("初期一覧ではフォルダの中身をそのフォルダの直後に追加順で表示する", () => {
+test("初期一覧ではフォルダの中身をそのフォルダの直後に追加日時の新しい順で表示する", () => {
   const nodes = flattenNodes([{ id: "0", title: "", children: [{
     id: "bar",
     title: "ブックマーク バー",
@@ -159,9 +159,9 @@ test("初期一覧ではフォルダの中身をそのフォルダの直後に�
 
   assert.deepEqual(buildInitialNodeList(nodes).map(({ id }) => id), [
     "folder-a",
-    "b",
-    "c",
     "d",
+    "c",
+    "b",
     "folder-other",
     "top"
   ]);
@@ -654,6 +654,31 @@ test("アクセス順はChromeとmybmの新しい方の日時を使い、記録�
   const accessed = bookmarkComparator("accessed", { mybm: 900 });
   const ids = (list) => list.map(({ id }) => id);
   assert.deepEqual(ids(buildInitialNodeList(nodes, accessed)), ["sub", "mybm", "chrome", "old", "new"]);
-  assert.deepEqual(ids(buildInitialNodeList(nodes)), ["sub", "old", "chrome", "mybm", "new"]);
+  assert.deepEqual(ids(buildInitialNodeList(nodes)), ["sub", "new", "mybm", "chrome", "old"]);
   assert.deepEqual(ids(sortFolderChildren(childNodes(nodes, "bar"), accessed)), ["sub", "mybm", "chrome", "old", "new"]);
+});
+
+test("追加順は追加日時の新しい順に並べ、同一または欠損した追加日時は元の並びを保つ", () => {
+  const nodes = [
+    { id: "missing-a", type: "bookmark", url: "https://a.example" },
+    { id: "same-a", type: "bookmark", url: "https://b.example", dateAdded: 5 },
+    { id: "newest", type: "bookmark", url: "https://c.example", dateAdded: 9 },
+    { id: "same-b", type: "bookmark", url: "https://d.example", dateAdded: 5 },
+    { id: "missing-b", type: "bookmark", url: "https://e.example" },
+    { id: "oldest", type: "bookmark", url: "https://f.example", dateAdded: 1 }
+  ];
+  const expected = ["newest", "same-a", "same-b", "oldest", "missing-a", "missing-b"];
+  const added = bookmarkComparator("added");
+  assert.deepEqual(sortFolderChildren(nodes, added).map(({ id }) => id), expected);
+  assert.deepEqual(sortFolderChildren(nodes.toReversed(), added).map(({ id }) => id),
+    ["newest", "same-b", "same-a", "oldest", "missing-b", "missing-a"]);
+});
+
+test("アクセス順の未アクセス項目は追加日時の古い順のまま並べる", () => {
+  const nodes = [
+    { id: "new", type: "bookmark", url: "https://new.example", dateAdded: 3 },
+    { id: "used", type: "bookmark", url: "https://used.example", dateAdded: 2, dateLastUsed: 10 },
+    { id: "old", type: "bookmark", url: "https://old.example", dateAdded: 1 }
+  ];
+  assert.deepEqual(sortFolderChildren(nodes, bookmarkComparator("accessed")).map(({ id }) => id), ["used", "old", "new"]);
 });

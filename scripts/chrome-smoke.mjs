@@ -93,6 +93,38 @@ try {
   let current = await snapshot();
   assert.match(current, /mybm Chrome smoke/);
   assert.match(current, /child folder/);
+
+  const orderFixtures = returnedJson(await call("evaluate_script", {
+    serviceWorkerId,
+    function: `async () => {
+      const folder = await chrome.bookmarks.create({ title: "mybm order smoke" });
+      const wait = () => new Promise((resolve) => setTimeout(resolve, 20));
+      const older = await chrome.bookmarks.create({ parentId: folder.id, title: "order item", url: "https://example.com/order-older" });
+      await wait();
+      const middle = await chrome.bookmarks.create({ parentId: folder.id, title: "order item middle", url: "https://example.com/order-middle" });
+      await wait();
+      const newer = await chrome.bookmarks.create({ parentId: folder.id, title: "order item newest", url: "https://example.com/order-newer" });
+      return { older, middle, newer };
+    }`,
+    waitForStableDom: false
+  }));
+  assert.equal(orderFixtures.older.dateAdded < orderFixtures.middle.dateAdded, true);
+  assert.equal(orderFixtures.middle.dateAdded < orderFixtures.newer.dateAdded, true);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const orderOf = (text) => [/order item newest/, /order item middle/, /order item(?! middle| newest)/]
+    .map((pattern) => text.search(pattern));
+  const assertAscendingIndexes = (indexes) => {
+    assert.equal(indexes.every((index) => index >= 0), true, `項目が見つかりません: ${indexes}`);
+    assert.deepEqual([...indexes].sort((a, b) => a - b), indexes);
+  };
+  current = await snapshot();
+  assertAscendingIndexes(orderOf(current));
+  await call("fill", { pageId: popupPageId, uid: uidFor(current, /searchbox "ブックマークを検索"/), value: "order item" });
+  current = await snapshot();
+  const searched = orderOf(current);
+  assertAscendingIndexes([searched[2], searched[0]]);
+  assertAscendingIndexes([searched[2], searched[1]]);
+
   const globalSearchUid = uidFor(current, /searchbox "ブックマークを検索"/);
   await call("fill", { pageId: popupPageId, uid: globalSearchUid, value: "no matching node" });
   current = await snapshot();

@@ -535,10 +535,12 @@ export function searchBookmarks(bookmarks, metadata, rawQuery) {
 }
 
 export function bookmarkComparator(sortOrder, lastOpenedAt = {}) {
-  const byAdded = (a, b) => a.dateAdded - b.dateAdded;
-  if (sortOrder !== "accessed") return byAdded;
+  // 追加日時が欠損している項目は0として扱い、同値はtoSortedの安定ソートで元の並びを保つ。
+  const addedAt = ({ dateAdded }) => Number.isFinite(dateAdded) ? dateAdded : 0;
+  if (sortOrder !== "accessed") return (a, b) => addedAt(b) - addedAt(a);
   const accessedAt = ({ id, dateLastUsed }) => Math.max(dateLastUsed || 0, lastOpenedAt[id] || 0);
-  return (a, b) => accessedAt(b) - accessedAt(a) || byAdded(a, b);
+  // 未アクセス項目とアクセス日時が同じ項目は、従来どおり追加日時の古い順に並べる。
+  return (a, b) => accessedAt(b) - accessedAt(a) || addedAt(a) - addedAt(b);
 }
 
 export function sortFolderChildren(nodes, compareBookmarks) {
