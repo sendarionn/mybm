@@ -552,55 +552,57 @@ export function searchBookmarks(bookmarks, metadata, rawQuery) {
   return searchNodes(bookmarks, metadata, rawQuery);
 }
 
+// 有限の正の日時だけを記録として扱い、欠損・不正な値はnullにする。
+export function normalizeTimestamp(value) {
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+export function nodeAccessedAt(node, lastOpenedAt = {}) {
+  const openedAt = normalizeTimestamp(lastOpenedAt?.[node.id]);
+  if (nodeType(node) === "folder") return openedAt;
+  const usedAt = normalizeTimestamp(node.dateLastUsed);
+  if (usedAt === null) return openedAt;
+  return openedAt === null ? usedAt : Math.max(usedAt, openedAt);
+}
+
+function compareNodeIds(a, b) {
+  const left = String(a.id);
+  const right = String(b.id);
+  // ChromeのノードIDは数値文字列のため、桁数が違っても数値順で比較する。
+  if (/^\d+$/.test(left) && /^\d+$/.test(right) && left.length !== right.length) {
+    return left.length - right.length;
+  }
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+// 日時が不明な項目は常に末尾へ置く。
+function compareTimestamps(left, right, descending) {
+  if (left === null || right === null) return (left === null) - (right === null);
+  return descending ? right - left : left - right;
+}
+
+// フォルダとブックマークを種類で区別せず、日時とノードIDで常に同じ順序に並べる。
 export function bookmarkComparator(sortOrder, lastOpenedAt = {}) {
-  // 追加日時が欠損している項目は0として扱い、同値はtoSortedの安定ソートで元の並びを保つ。
-  const addedAt = ({ dateAdded }) => Number.isFinite(dateAdded) ? dateAdded : 0;
-  if (sortOrder !== "accessed") return (a, b) => addedAt(b) - addedAt(a);
-  const accessedAt = ({ id, dateLastUsed }) => Math.max(dateLastUsed || 0, lastOpenedAt[id] || 0);
+  const addedAt = (node) => normalizeTimestamp(node.dateAdded);
+  if (sortOrder !== "accessed") {
+    return (a, b) => compareTimestamps(addedAt(a), addedAt(b), true) || compareNodeIds(a, b);
+  }
   // 未アクセス項目とアクセス日時が同じ項目は、従来どおり追加日時の古い順に並べる。
-  return (a, b) => accessedAt(b) - accessedAt(a) || addedAt(a) - addedAt(b);
+  return (a, b) => compareTimestamps(nodeAccessedAt(a, lastOpenedAt), nodeAccessedAt(b, lastOpenedAt), true)
+    || compareTimestamps(addedAt(a), addedAt(b), false)
+    || compareNodeIds(a, b);
 }
 
-export function sortFolderChildren(nodes, compareBookmarks) {
-  return [
-    ...nodes.filter(({ type }) => type === "folder"),
-    ...nodes.filter(({ type }) => type === "bookmark").toSorted(compareBookmarks)
-  ];
+export function sortFolderChildren(nodes, compareNodes) {
+  return nodes.toSorted(compareNodes);
 }
 
-export function buildInitialNodeList(nodes, compareBookmarks = bookmarkComparator("added")) {
+export function buildInitialNodeList(nodes, compareNodes = bookmarkComparator("added")) {
   const nodeIds = new Set(nodes.map(({ id }) => id));
-  const childrenByParentId = new Map();
-  for (const node of nodes) {
-    const siblings = childrenByParentId.get(node.parentId) || [];
-    siblings.push(node);
-    childrenByParentId.set(node.parentId, siblings);
-  }
-
-  const result = [];
-  const appendChildren = (parentId) => {
-    const children = childrenByParentId.get(parentId) || [];
-    const folders = children.filter(({ type }) => type === "folder");
-    const bookmarks = children
-      .filter(({ type }) => type === "bookmark")
-      .toSorted(compareBookmarks);
-
-    for (const folder of folders) {
-      if (nodeIds.has(folder.parentId)) result.push(folder);
-      appendChildren(folder.id);
-    }
-    result.push(...bookmarks);
-  };
-
-  // Chromeの内部ルート直下にある標準フォルダは表示せず、その中身から一覧に加える。
-  for (const folder of nodes.filter(({ type, parentId }) => type === "folder" && !nodeIds.has(parentId))) {
-    appendChildren(folder.id);
-  }
-
-  result.push(...nodes
-    .filter(({ type, parentId }) => type === "bookmark" && !nodeIds.has(parentId))
-    .toSorted(compareBookmarks));
-  return result;
+  // Chromeの内部ルート直下にある標準フォルダは表示せず、それ以外を一つのリストとして並べる。
+  return nodes
+    .filter((node) => node.type !== "folder" || nodeIds.has(node.parentId))
+    .toSorted(compareNodes);
 }
 
 const OMNIBOX_BOOKMARK_PREFIX = "mybm-bookmark:";

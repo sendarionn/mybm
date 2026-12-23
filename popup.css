@@ -71,16 +71,38 @@ h1, h2, p { margin: 0; }
 .switch:checked::before { translate: 12px; }
 
 .sort-order {
-  padding: 4px 6px;
+  display: flex;
+  padding: 2px;
   border: 1px solid #dadce0;
   border-radius: 6px;
   background: #fff;
-  color: inherit;
-  font: inherit;
+}
+
+.sort-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: #5f6368;
   cursor: pointer;
 }
 
-.switch:focus-visible, .sort-order:focus-visible { outline: 2px solid #1a73e8; outline-offset: 2px; }
+.sort-option input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.sort-option svg { width: 14px; height: 14px; fill: currentColor; }
+.sort-option:hover { color: #1a73e8; }
+.sort-option:has(input:checked) { background: #e8f0fe; color: #174ea6; font-weight: 600; }
+.sort-option:has(input:focus-visible) { outline: 2px solid #1a73e8; outline-offset: 1px; }
+
+.switch:focus-visible { outline: 2px solid #1a73e8; outline-offset: 2px; }
 
 .home-button {
   padding: 0;
@@ -178,6 +200,19 @@ textarea:focus {
   width: 16px;
   height: 16px;
 }
+
+.result-node-icon {
+  position: absolute;
+  top: calc(50% - 8px);
+  left: 10px;
+  display: grid;
+  width: 16px;
+  height: 16px;
+  color: #5f6368;
+  place-items: center;
+}
+
+.result-node-icon svg { width: 16px; height: 16px; fill: currentColor; }
 
 .result-identity-button:hover .result-title { color: #1a73e8; }
 .result-identity-button:focus-visible { border-radius: 7px; outline: 2px solid #1a73e8; outline-offset: -2px; }
@@ -502,6 +537,10 @@ textarea {
   .cm-tooltip-autocomplete > ul > li[aria-selected] { background: #394457; color: #8ab4f8; }
   .switch:not(:checked) { background: #5f6368; }
   .sort-order { border-color: #5f6368; background: #292a2d; }
+  .sort-option, .result-node-icon { color: #9aa0a6; }
+  .sort-option:hover { color: #8ab4f8; }
+  .sort-option:has(input:checked) { background: #394457; color: #8ab4f8; }
+  .sort-option:has(input:focus-visible) { outline-color: #8ab4f8; }
   .divider { background: #3c4043; }
   .link-chip { background: #394457; color: #8ab4f8; }
 }

@@ -80,7 +80,9 @@ async function loadData() {
 function applyViewSettings(settings) {
   viewSettings = settings;
   elements.showBookmarklets.checked = settings.showBookmarklets;
-  elements.sortOrder.value = settings.sortOrder;
+  for (const option of elements.sortOrder.querySelectorAll('input[name="sort-order"]')) {
+    option.checked = option.value === settings.sortOrder;
+  }
 }
 
 function renderVisibleNodes() {
@@ -92,6 +94,9 @@ async function changeViewSettings(changes) {
   const previous = viewSettings;
   applyViewSettings({ ...viewSettings, ...changes });
   renderVisibleNodes();
+  if ("sortOrder" in changes) {
+    refreshAccessData().catch((error) => console.error("mybm access data refresh failed", error));
+  }
   try {
     await chrome.storage.local.set(changes);
   } catch (error) {
@@ -103,9 +108,31 @@ async function changeViewSettings(changes) {
   }
 }
 
-function recordOpened(bookmark) {
-  chrome.runtime.sendMessage({ type: "bookmarkOpened", nodeId: bookmark.id })
-    .catch((error) => console.error("mybm open record failed", error));
+function applyOpenedAt(nodeId, openedAt) {
+  if (!Number.isFinite(openedAt) || openedAt <= 0) return;
+  const current = lastOpenedAt[nodeId];
+  if (Number.isFinite(current) && current >= openedAt) return;
+  lastOpenedAt = { ...lastOpenedAt, [nodeId]: openedAt };
+}
+
+async function reloadLastOpenedAt() {
+  lastOpenedAt = await readLastOpenedAt(chrome.storage.local);
+}
+
+// 並べ替えの切り替え時は、mybmの記録とChromeの最終使用日時を読み直す
+async function refreshAccessData() {
+  await reloadLastOpenedAt();
+  await refreshBookmarks();
+}
+
+async function recordOpened(node) {
+  try {
+    const response = await chrome.runtime.sendMessage({ type: "bookmarkOpened", nodeId: node.id });
+    if (!response?.ok) throw new Error(response?.error || "record failed");
+    await reloadLastOpenedAt();
+  } catch (error) {
+    console.error("mybm open record failed", error);
+  }
 }
 
 async function consumePendingFolderTarget() {
@@ -121,7 +148,7 @@ async function consumePendingFolderTarget() {
     return false;
   }
   navigationStack = [];
-  openNode(folder, false);
+  openNode(folder, false, true);
   if (pending.openError) {
     elements.saveStatus.textContent = "Omniboxから自動で開けませんでした　ツールバーから開いています";
   }
@@ -138,6 +165,7 @@ function displayUrl(url) {
 }
 
 const icons = {
+  bookmark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3H7a2 2 0 0 0-2 2v16l7-3 7 3V5a2 2 0 0 0-2-2Zm0 15-5-2.18L7 18V5h10v13Z"/></svg>',
   edit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17.25V20h2.75L17.81 8.94l-2.75-2.75L4 17.25Zm15.71-10.42a1 1 0 0 0 0-1.42l-1.12-1.12a1 1 0 0 0-1.42 0l-1.23 1.23 2.75 2.75 1.02-1.44Z"/></svg>',
   folder: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H2v16h20V6H12l-2-2Zm10 14H4V8h16v10Z"/></svg>'
 };
@@ -153,21 +181,40 @@ function createIconButton(icon, label, onClick) {
   return button;
 }
 
-function prependFavicon(identity, bookmark) {
+function createNodeIcon(icon) {
+  const element = document.createElement("span");
+  element.className = "result-node-icon";
+  element.innerHTML = icons[icon];
+  return element;
+}
+
+// フォルダはフォルダアイコン、ブックマークはファビコンを表示し、取得できない場合は汎用アイコンにする
+function prependNodeIcon(identity, node) {
+  identity.classList.add("with-favicon");
+  if (node.type === "folder") {
+    identity.prepend(createNodeIcon("folder"));
+    return;
+  }
   const favicon = document.createElement("img");
   favicon.className = "result-favicon";
   favicon.alt = "";
   favicon.loading = "lazy";
-  favicon.src = faviconUrl(chrome.runtime.getURL("/"), bookmark.url);
-  identity.classList.add("with-favicon");
+  favicon.addEventListener("error", () => favicon.replaceWith(createNodeIcon("bookmark")), { once: true });
+  favicon.src = faviconUrl(chrome.runtime.getURL("/"), node.url);
   identity.prepend(favicon);
 }
 
 async function openBookmarkUrl(bookmark) {
   if (!isBookmarkletUrl(bookmark.url)) {
-    // 新しいタブが前面に出るとポップアップが閉じるため、先に記録を送る
-    recordOpened(bookmark);
-    await chrome.tabs.create({ url: bookmark.url });
+    // 新しいタブが前面に出るとポップアップが閉じるため、タブの作成と記録はService Workerで行う
+    const currentWindow = await chrome.windows.getCurrent().catch(() => null);
+    const response = await chrome.runtime.sendMessage({
+      type: "openBookmark",
+      nodeId: bookmark.id,
+      windowId: currentWindow?.id
+    });
+    if (!response?.ok) throw new Error(response?.error || "タブを作成できませんでした");
+    applyOpenedAt(bookmark.id, response.openedAt);
     return;
   }
 
@@ -182,7 +229,7 @@ async function openBookmarkUrl(bookmark) {
     injectImmediately: true,
     js: [{ code: bookmarkletSource(bookmark.url) }]
   });
-  recordOpened(bookmark);
+  await recordOpened(bookmark);
 }
 
 async function openFromPanel(bookmark, statusElement) {
@@ -200,7 +247,7 @@ function renderResults() {
   const matches = query.trim()
     ? searchNodes(visibleNodes, metadata, query)
     : buildInitialNodeList(visibleNodes, bookmarkComparator(viewSettings.sortOrder, lastOpenedAt));
-  elements.heading.textContent = query.trim() ? "検索結果" : `フォルダごとに表示（ブックマークは${viewSettings.sortOrder === "accessed" ? "アクセス順" : "追加順"}）`;
+  elements.heading.textContent = query.trim() ? "検索結果" : `すべての項目（${viewSettings.sortOrder === "accessed" ? "アクセス順" : "追加順"}）`;
   elements.results.replaceChildren();
   elements.status.textContent = matches.length ? "" : "該当する項目がありません";
   let offset = 0;
@@ -225,14 +272,14 @@ function renderResults() {
       title.textContent = bookmark.title;
       url.textContent = bookmark.type === "folder" ? `フォルダ｜${bookmark.folder}` : displayUrl(bookmark.url);
       identity.append(title, url);
-      if (bookmark.type === "bookmark") prependFavicon(identity, bookmark);
+      prependNodeIcon(identity, bookmark);
       identity.addEventListener("click", () => {
         if (bookmark.type === "bookmark") {
           openFromPanel(bookmark, elements.status);
           return;
         }
         navigationStack = [];
-        openNode(bookmark, false);
+        openNode(bookmark, false, true);
       });
       if (bookmark.type === "bookmark") {
         actions.append(createIconButton("edit", `${bookmark.title}のメモを編集`, () => {
@@ -443,7 +490,7 @@ function renderFolderContents() {
     title.textContent = node.title;
     path.textContent = `${node.type === "folder" ? "フォルダ" : "ブックマーク"}｜${node.folder}`;
     identity.append(title, path);
-    if (node.type === "bookmark") prependFavicon(identity, node);
+    prependNodeIcon(identity, node);
     identity.addEventListener("click", () => {
       if (node.type === "bookmark") openFromPanel(node, elements.folderStatus);
       else navigateTo({ type: node.type, node });
@@ -460,7 +507,8 @@ function renderFolderContents() {
   }
 }
 
-function openNode(node, edit = false) {
+// recordはユーザーが選択したフォルダを表示するときだけ指定し、再描画や表示の復元では記録しない
+function openNode(node, edit = false, record = false) {
   resultRenderGeneration += 1;
   selectedTarget = { type: node.type, node };
   selectedNode = node;
@@ -503,6 +551,7 @@ function openNode(node, edit = false) {
       }
     });
   }
+  if (record && node.type === "folder") recordOpened(node);
 }
 
 function openVirtual(target) {
@@ -522,8 +571,8 @@ function openVirtual(target) {
   renderLinks();
 }
 
-function showTarget(target, edit = false) {
-  if (target.type === "bookmark" || target.type === "folder") openNode(target.node, edit);
+function showTarget(target, edit = false, record = false) {
+  if (target.type === "bookmark" || target.type === "folder") openNode(target.node, edit, record);
   else openVirtual(target);
 }
 
@@ -536,7 +585,7 @@ async function navigateTo(target, edit = false) {
       linksQuery: elements.linksSearch.value
     });
   }
-  showTarget(target, edit);
+  showTarget(target, edit, true);
 }
 
 async function followLink(title) {
@@ -557,21 +606,23 @@ async function closeDetail() {
     }
     return;
   }
-  selectedNode = null;
-  selectedTarget = null;
-  elements.detailView.hidden = true;
-  elements.listView.hidden = false;
-  renderResults();
-  elements.search.focus();
+  await showList();
 }
 
 async function goHome() {
   await flushSave();
   navigationStack = [];
+  await showList();
+}
+
+// 一覧へ戻るときは保存済みのアクセス記録を読み直してから並べる
+async function showList() {
   selectedNode = null;
   selectedTarget = null;
   elements.detailView.hidden = true;
   elements.listView.hidden = false;
+  await reloadLastOpenedAt().catch((error) => console.error("mybm access data reload failed", error));
+  if (elements.listView.hidden) return;
   renderResults();
   elements.search.focus();
 }
@@ -792,8 +843,8 @@ async function refreshBookmarks() {
 elements.showBookmarklets.addEventListener("change", () => {
   changeViewSettings({ showBookmarklets: elements.showBookmarklets.checked });
 });
-elements.sortOrder.addEventListener("change", () => {
-  changeViewSettings({ sortOrder: elements.sortOrder.value });
+elements.sortOrder.addEventListener("change", (event) => {
+  if (event.target.name === "sort-order") changeViewSettings({ sortOrder: event.target.value });
 });
 elements.search.addEventListener("input", renderResults);
 elements.folderSearch.addEventListener("input", renderFolderContents);

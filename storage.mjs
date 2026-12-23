@@ -53,9 +53,18 @@ export async function readLastOpenedAt(storageArea) {
   return isRecord(lastOpenedAt) ? lastOpenedAt : {};
 }
 
+function validTimestamp(value) {
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+// 後から届いた古い記録で新しい日時を上書きせず、保存後の日時を返す。
 export async function recordBookmarkOpened(storageArea, id, openedAt) {
   const lastOpenedAt = await readLastOpenedAt(storageArea);
-  await storageArea.set({ lastOpenedAt: { ...lastOpenedAt, [id]: openedAt } });
+  const current = validTimestamp(lastOpenedAt[id]);
+  const next = validTimestamp(openedAt);
+  if (next === null || (current !== null && current >= next)) return current;
+  await storageArea.set({ lastOpenedAt: { ...lastOpenedAt, [id]: next } });
+  return next;
 }
 
 export async function removeLastOpenedEntries(storageArea, ids) {

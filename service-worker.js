@@ -65,7 +65,22 @@ async function executeBookmarklet(bookmark) {
 }
 
 function recordOpened(id) {
-  return queueMetadataMutation(() => recordBookmarkOpened(chrome.storage.local, id, Date.now()));
+  const openedAt = Date.now();
+  return queueMetadataMutation(() => recordBookmarkOpened(chrome.storage.local, id, openedAt));
+}
+
+// ポップアップから開く通常のブックマークは、ポップアップが閉じても記録できるようここで開いてから記録する
+async function openBookmarkFromPopup(message) {
+  const [bookmark] = await chrome.bookmarks.get(message.nodeId);
+  if (!bookmark?.url || isBookmarkletUrl(bookmark.url)) throw new Error("開けるブックマークがありません");
+  await chrome.tabs.create({
+    url: bookmark.url,
+    ...(Number.isInteger(message.windowId) ? { windowId: message.windowId } : {})
+  });
+  return recordOpened(bookmark.id).catch((error) => {
+    console.error("mybm open record failed", error);
+    return null;
+  });
 }
 
 async function openBookmark(bookmark, disposition) {
@@ -141,6 +156,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     recordOpened(message.nodeId)
       .then(() => sendResponse({ ok: true }))
       .catch((error) => sendResponse({ ok: false, error: String(error) }));
+    return true;
+  }
+  if (message?.type === "openBookmark") {
+    openBookmarkFromPopup(message)
+      .then((openedAt) => sendResponse({ ok: true, openedAt }))
+      .catch((error) => sendResponse({ ok: false, error: error?.message || String(error) }));
     return true;
   }
   if (message?.type !== "saveMetadataEntry") return false;
