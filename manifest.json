@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "mybm",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "minimum_chrome_version": "135",
   "description": "Chromeブックマークに検索、説明、リンク構造を追加します",
   "icons": {
@@ -13,7 +13,7 @@
   "omnibox": {
     "keyword": "b"
   },
-  "permissions": ["bookmarks", "favicon", "storage", "userScripts"],
+  "permissions": ["bookmarks", "favicon", "offscreen", "storage", "userScripts"],
   "host_permissions": ["<all_urls>"],
   "action": {
     "default_title": "mybm",

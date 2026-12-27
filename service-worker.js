@@ -18,6 +18,7 @@ import {
   removeMetadataEntries,
   writeMetadata
 } from "./storage.mjs";
+import { startToolbarIcon } from "./toolbar-icon.mjs";
 
 let omniboxRequest = 0;
 let metadataMutationQueue = Promise.resolve();
@@ -231,3 +232,4 @@ chrome.bookmarks.onRemoved.addListener(async (id, removeInfo) => {
 });
 
 queueMetadataMutation(migrateMetadata);
+startToolbarIcon();
