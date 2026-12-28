@@ -2,8 +2,6 @@
 
 Chrome標準ブックマークとフォルダに検索、説明、Cosense形式のリンク構造を追加するChrome拡張機能
 
-この拡張機能は、Codexを使用して開発している。
-
 ## インストール
 
 1. Chromeで`chrome://extensions/`を開く
